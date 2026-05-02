@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Alpha Wolf</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body{
+  font-family:-apple-system,Segoe UI;
+  background:#f4f6f8;
+  margin:0;
+  padding:16px;
+}
+.app{max-width:760px;margin:auto}
+
+.card{
+  background:#fff;
+  border-radius:14px;
+  padding:16px;
+  margin-bottom:16px;
+  box-shadow:0 4px 12px rgba(0,0,0,.06);
+}
+
+h2,h3{margin:0 0 10px}
+
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+input,select,textarea{
+  padding:8px;
+  border-radius:8px;
+  border:1px solid #ccc;
+  font-size:14px;
+}
+textarea{width:100%;min-height:60px}
+
+button{
+  background:#111827;
+  color:#fff;
+  border:none;
+  border-radius:8px;
+  padding:6px 14px;
+  cursor:pointer;
+}
+.small-btn{font-size:12px;padding:4px 10px}
+
+.badge{
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12px;
+  color:#fff;
+}
+.challenge{background:#dc2626}
+.focus{background:#f59e0b}
+.win{background:#16a34a}
+
+.entry{
+  border-top:1px solid #eee;
+  padding-top:10px;
+  margin-top:10px;
+}
+
+.protocol{
+  font-weight:700;
+  color:#2563eb;
+}
+
+.small{font-size:13px;color:#555}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<h2>🐺 Alpha Wolf</h2>
+
+<!-- BACKUP -->
+<div class="row" style="margin-bottom:12px">
+  <button class="small-btn" onclick="exportData()">⬇️ Export</button>
+  <button class="small-btn" onclick="document.getElementById('importFile').click()">⬆️ Import</button>
+  <input id="importFile" type="file" accept=".json" style="display:none" onchange="importData(event)">
+</div>
+
+<!-- ADD HABIT -->
+<div class="card">
+  <h3>Add Habit</h3>
+  <input id="habitInput" placeholder="Habit name">
+  <button onclick="addHabit()">Add Habit</button>
+</div>
+
+<!-- ADD PROTOCOL -->
+<div class="card">
+  <h3>Add Protocol</h3>
+  <select id="habitForProtocol"></select>
+  <input id="protocolInput" placeholder="Protocol">
+  <button onclick="addProtocol()">Add Protocol</button>
+</div>
+
+<!-- NEW PRACTICE -->
+<div class="card">
+  <h3>New Practice</h3>
+  <div class="row">
+    <select id="practiceHabit"></select>
+    <select id="practiceProtocol"></select>
+  </div>
+
+  <textarea id="situationInput" placeholder="Situation..."></textarea>
+
+  <select id="tagInput">
+    <option>Challenge</option>
+    <option>Focus</option>
+    <option>Win</option>
+  </select>
+
+  <button onclick="addPractice()">Save</button>
+</div>
+
+<!-- SUMMARY -->
+<div class="card">
+  <h3>Summary</h3>
+
+  <!-- FILTERS -->
+  <div class="row">
+    <select id="filterHabit"><option value="">All Habits</option></select>
+    <select id="filterTag">
+      <option value="">All Tags</option>
+      <option>Challenge</option>
+      <option>Focus</option>
+      <option>Win</option>
+    </select>
+    <button class="small-btn" onclick="renderSummary()">Filter</button>
+  </div>
+
+  <div id="summary"></div>
+</div>
+
+</div>
+
+<script>
+/* ================= DATA ================= */
+let habits = JSON.parse(localStorage.getItem("aw_habits")) || [];
+let practices = JSON.parse(localStorage.getItem("aw_practices")) || [];
+let editIndex = null;
+
+/* ================= STORAGE ================= */
+function persist(){
+  localStorage.setItem("aw_habits", JSON.stringify(habits));
+  localStorage.setItem("aw_practices", JSON.stringify(practices));
+}
+
+/* ================= HABITS ================= */
+function addHabit(){
+  const name = habitInput.value.trim();
+  if(!name) return alert("Enter habit name");
+  habits.push({name, protocols:[]});
+  habitInput.value="";
+  persist();
+  refreshUI();
+}
+
+function addProtocol(){
+  const habitName = habitForProtocol.value;
+  const protocol = protocolInput.value.trim();
+  if(!habitName || !protocol) return alert("Select habit and enter protocol");
+
+  const habit = habits.find(h=>h.name===habitName);
+  habit.protocols.push(protocol);
+  protocolInput.value="";
+  persist();
+  refreshUI();
+}
+
+/* ================= PRACTICE ================= */
+function addPractice(){
+  if(!practiceHabit.value || !practiceProtocol.value || !situationInput.value)
+    return alert("Complete all fields");
+
+  practices.push({
+    habit: practiceHabit.value,
+    protocol: practiceProtocol.value,
+    situation: situationInput.value,
+    tag: tagInput.value
+  });
+
+  situationInput.value="";
+  persist();
+  refreshUI();
+}
+
+/* ================= UI HELPERS ================= */
+function loadProtocols(){
+  const habit = habits.find(h=>h.name===practiceHabit.value);
+  practiceProtocol.innerHTML = habit
+    ? habit.protocols.map(p=>`<option>${p}</option>`).join("")
+    : "";
+}
+
+/* ================= SUMMARY ================= */
+function renderSummary(){
+  summary.innerHTML = practices.filter((p,i)=>{
+    return (!filterHabit.value || p.habit===filterHabit.value) &&
+           (!filterTag.value || p.tag===filterTag.value);
+  }).map((p,i)=> editIndex===i ? `
+    <div class="entry">
+      <textarea id="es${i}">${p.situation}</textarea>
+      <select id="et${i}">
+        <option ${p.tag==="Challenge"?"selected":""}>Challenge</option>
+        <option ${p.tag==="Focus"?"selected":""}>Focus</option>
+        <option ${p.tag==="Win"?"selected":""}>Win</option>
+      </select>
+      <button class="small-btn" onclick="saveEdit(${i})">💾</button>
+      <button class="small-btn" onclick="editIndex=null;renderSummary()">✖️</button>
+    </div>
+  ` : `
+    <div class="entry">
+      <div><b>${p.habit}</b> — <span class="protocol">${p.protocol}</span></div>
+      <span class="badge ${p.tag.toLowerCase()}">${p.tag}</span>
+      <div class="small">${p.situation}</div>
+      <button class="small-btn" onclick="editIndex=${i};renderSummary()">✏️</button>
+      <button class="small-btn" onclick="deleteEntry(${i})">🗑️</button>
+    </div>
+  `).join("");
+}
+
+function saveEdit(i){
+  practices[i].situation = document.getElementById(`es${i}`).value;
+  practices[i].tag = document.getElementById(`et${i}`).value;
+  editIndex=null;
+  persist();
+  renderSummary();
+}
+
+function deleteEntry(i){
+  practices.splice(i,1);
+  persist();
+  renderSummary();
+}
+
+/* ================= REFRESH UI ================= */
+function refreshUI(){
+  habitForProtocol.innerHTML = habits.map(h=>`<option>${h.name}</option>`).join("");
+  practiceHabit.innerHTML = habits.map(h=>`<option>${h.name}</option>`).join("");
+  filterHabit.innerHTML = `<option value="">All Habits</option>` +
+    habits.map(h=>`<option>${h.name}</option>`).join("");
+
+  if(habits.length){
+    habitForProtocol.value = habits[0].name;
+    practiceHabit.value = habits[0].name;
+    loadProtocols();
+  } else {
+    practiceProtocol.innerHTML="";
+  }
+
+  renderSummary();
+}
+
+practiceHabit.addEventListener("change", loadProtocols);
+
+/* ================= BACKUP ================= */
+function exportData(){
+  const data = {habits, practices};
+  const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href=url;
+  a.download="alpha-wolf-backup.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const data = JSON.parse(ev.target.result);
+    if(!data.habits || !data.practices) return alert("Invalid backup");
+    habits = data.habits;
+    practices = data.practices;
+    persist();
+    refreshUI();
+  };
+  reader.readAsText(file);
+}
+
+/* ================= INIT ================= */
+refreshUI();
+</script>
+
+</body>
+</html>
